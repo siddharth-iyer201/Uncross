@@ -1,5 +1,5 @@
 # Uncross
-Simulated stock exchange with a C++20 matching engine. Price-time priority matching for limit, market, IOC, and FOK orders, with pre-trade risk checks and self-trade prevention. 18 unit tests.
+Simulated stock exchange with a C++20 matching engine: price-time priority, limit/market/IOC/FOK, risk checks, self-trade prevention. Opening auction, bots, and fuzz verification in progress.
 
 ## Status
 
