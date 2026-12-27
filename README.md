@@ -1,5 +1,13 @@
 # Uncross
-Simulated stock exchange with a high-performance C++ matching engine, opening auction, and market-maker bots, fuzz-verified against a reference model
+Simulated stock exchange with a C++20 matching engine. Price-time priority matching for limit, market, IOC, and FOK orders, with pre-trade risk checks and self-trade prevention. 18 unit tests.
+
+## Status
+
+Built: order book with add/cancel, limit and market matching, IOC/FOK with atomic FOK rejection, price-collar and max-quantity risk checks, self-trade prevention (cancel resting).
+
+Planned, in SPEC.md order: order journal and replay, Python reference model with fuzz testing, benchmarks, opening auction, market-maker bots, live dashboard.
+
+Nothing here claims performance numbers yet. Benchmarks land with the harness, and this section gets updated with measured orders/sec and p50/p99 match latency when they do.
 
 ## Order submission
 Use `submit_limit`, `submit_market`, `submit_ioc`, or `submit_fok` for incoming orders.
