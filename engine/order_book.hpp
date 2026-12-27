@@ -5,9 +5,18 @@
 #include <cstddef>
 #include <list>
 #include <map>
+#include <optional>
 #include <unordered_map>
+#include <vector>
 
 namespace uncross {
+
+struct MatchResult {
+    // Contiguous fills preserve execution order at the cost of storage per trade.
+    std::vector<Trade> trades;
+    Quantity resting_quantity{};
+    Quantity cancelled_quantity{};
+};
 
 class OrderBook {
 public:
@@ -21,7 +30,11 @@ public:
     OrderBook(const OrderBook&) = delete;
     OrderBook& operator=(const OrderBook&) = delete;
 
-    // False means the ID is already resting (add) or not resting (cancel).
+    // Submit against the opposite side. A duplicate resting ID returns nullopt.
+    [[nodiscard]] std::optional<MatchResult> submit_limit(const Order& order);
+    [[nodiscard]] std::optional<MatchResult> submit_market(OrderId id, Side side, Quantity quantity);
+
+    // Raw book operations: add rests without matching. Both return false on an ID error.
     [[nodiscard]] bool add(const Order& order);
     [[nodiscard]] bool cancel(OrderId id);
 
@@ -31,6 +44,9 @@ public:
     [[nodiscard]] const PriceLevels& asks() const noexcept { return asks_; }
 
 private:
+    std::optional<MatchResult> match(OrderId id, Side side, Quantity remaining,
+                                     std::optional<PriceTicks> limit);
+
     struct Location {
         PriceLevels::iterator level;
         OrderQueue::iterator order;

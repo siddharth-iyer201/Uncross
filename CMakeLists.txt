@@ -12,7 +12,10 @@ if(BUILD_TESTING)
     add_executable(order_book_tests tests/order_book_tests.cpp)
     target_link_libraries(order_book_tests PRIVATE uncross_engine)
 
-    foreach(case IN ITEMS add cancel duplicate-id unknown-id)
+    foreach(case IN ITEMS
+            add cancel duplicate-id unknown-id
+            full-fill partial-fill price-improvement fifo
+            empty-market market-walk duplicate-submit)
         add_test(NAME order_book.${case} COMMAND order_book_tests ${case})
     endforeach()
 endif()

@@ -19,4 +19,13 @@ struct Order {
     bool operator==(const Order&) const = default;
 };
 
+struct Trade {
+    OrderId maker_id;
+    OrderId taker_id;
+    PriceTicks price_ticks;
+    Quantity quantity;
+
+    bool operator==(const Trade&) const = default;
+};
+
 }  // namespace uncross
