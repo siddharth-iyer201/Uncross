@@ -58,8 +58,19 @@ public:
     // Sorted levels give O(1) access to either extreme and O(log levels) insertion.
     using PriceLevels = std::map<PriceTicks, OrderQueue>;
 
+    // Copy the sorted levels and FIFO queues for exact comparisons, never the iterator index.
+    struct Snapshot {
+        PriceLevels bids;
+        PriceLevels asks;
+        std::optional<PriceTicks> last_trade_price;
+
+        bool operator==(const Snapshot&) const = default;
+    };
+
     OrderBook() = default;
     explicit OrderBook(RiskLimits limits) : limits_(limits) {}
+    // Moving the containers transfers their nodes without invalidating order locations.
+    OrderBook(OrderBook&&) = default;
     // Copying the index would leave its iterators pointing into the original book.
     OrderBook(const OrderBook&) = delete;
     OrderBook& operator=(const OrderBook&) = delete;
@@ -75,6 +86,7 @@ public:
     [[nodiscard]] bool cancel(OrderId id);
 
     [[nodiscard]] std::size_t size() const noexcept { return by_id_.size(); }
+    [[nodiscard]] Snapshot snapshot() const { return {bids_, asks_, last_trade_price_}; }
     [[nodiscard]] std::optional<PriceTicks> last_trade_price() const noexcept {
         return last_trade_price_;
     }

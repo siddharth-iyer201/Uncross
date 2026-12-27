@@ -3,9 +3,13 @@ project(Uncross LANGUAGES CXX)
 
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-add_library(uncross_engine engine/order_book.cpp)
+add_library(uncross_engine engine/order_book.cpp engine/journal.cpp)
 target_include_directories(uncross_engine PUBLIC engine)
 target_compile_features(uncross_engine PUBLIC cxx_std_20)
+
+add_library(uncross_journal journal/journaled_order_book.cpp)
+target_include_directories(uncross_journal PUBLIC journal)
+target_link_libraries(uncross_journal PUBLIC uncross_engine)
 
 include(CTest)
 if(BUILD_TESTING)
@@ -20,4 +24,14 @@ if(BUILD_TESTING)
             price-collar collar-extremes max-quantity self-trade)
         add_test(NAME order_book.${case} COMMAND order_book_tests ${case})
     endforeach()
+
+    add_executable(journal_tests tests/journal_tests.cpp)
+    target_link_libraries(journal_tests PRIVATE uncross_journal)
+    foreach(case IN ITEMS mixed empty invalid restart_write restart_reopen)
+        add_test(NAME journal.${case} COMMAND journal_tests ${case})
+    endforeach()
+
+    # CTest launches separate processes, sharing only the journal on disk.
+    set_tests_properties(journal.restart_write PROPERTIES FIXTURES_SETUP journal_restart)
+    set_tests_properties(journal.restart_reopen PROPERTIES FIXTURES_REQUIRED journal_restart)
 endif()
