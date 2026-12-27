@@ -33,9 +33,9 @@ Concurrent ingestion, serialized matching. Orders arrive concurrently into a que
 3. Market-maker bots — 2-3 agents, different spreads/inventory limits, so the dashboard is alive on open and load tests have traffic.
 
 ## Milestones (10 sessions, tests green before moving on)
-1. Order/book types + add/cancel + unit tests
-2. Matching: limit vs limit, partial fills, price-time priority tests
-3. Market/IOC/FOK + risk checks + self-trade prevention
+1. Order/book types + add/cancel + unit tests (done Dec 27, 2026)
+2. Matching: limit + market, partial fills, price-time priority tests (done Dec 27, 2026)
+3. IOC/FOK + risk checks + self-trade prevention
 4. Journal + replay determinism test
 5. Python reference model + fuzz harness (target: 1M orders, zero divergence)
 6. Benchmarks: orders/sec, p50/p99 match latency, bytes per resting order
