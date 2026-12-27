@@ -4,60 +4,104 @@
 #include <ranges>
 
 namespace uncross {
+namespace {
 
-std::optional<MatchResult> OrderBook::submit_limit(const Order& order) {
-    return match(order.id, order.side, order.quantity, order.price_ticks);
+std::uint64_t tick_distance(PriceTicks a, PriceTicks b) {
+    // Subtract unsigned values so even INT64_MAX - INT64_MIN fits.
+    const auto [low, high] = std::minmax(a, b);
+    return static_cast<std::uint64_t>(high) - static_cast<std::uint64_t>(low);
 }
 
-std::optional<MatchResult> OrderBook::submit_market(OrderId id, Side side, Quantity quantity) {
-    return match(id, side, quantity, std::nullopt);
+}  // namespace
+
+SubmitResult OrderBook::submit_limit(const Order& order) {
+    return match(order, OrderType::Limit);
 }
 
-std::optional<MatchResult> OrderBook::match(OrderId id, Side side, Quantity remaining,
-                                             std::optional<PriceTicks> limit) {
-    if (by_id_.contains(id)) {
-        return std::nullopt;
+SubmitResult OrderBook::submit_market(OrderId id, Side side, Quantity quantity,
+                                      std::optional<TraderId> trader_id) {
+    return match({id, side, 0, quantity, trader_id}, OrderType::Market);
+}
+
+SubmitResult OrderBook::submit_ioc(const Order& order) {
+    return match(order, OrderType::IOC);
+}
+
+SubmitResult OrderBook::submit_fok(const Order& order) {
+    return match(order, OrderType::FOK);
+}
+
+SubmitResult OrderBook::match(const Order& order, OrderType type) {
+    if (by_id_.contains(order.id)) {
+        return RejectReason::DuplicateId;
+    }
+    if (limits_.max_quantity && order.quantity > *limits_.max_quantity) {
+        return RejectReason::MaxQuantityExceeded;
+    }
+    const bool priced = type != OrderType::Market;
+    if (priced && limits_.price_collar_ticks && last_trade_price_ &&
+        tick_distance(order.price_ticks, *last_trade_price_) > *limits_.price_collar_ticks) {
+        return RejectReason::PriceCollarExceeded;
     }
 
-    // Plan fills before changing the book so allocation failure cannot lose a trade.
+    // Stage both fills and maker cancellations. A failed FOK discards the entire plan.
     MatchResult result;
+    Quantity remaining = order.quantity;
+    const bool buying = order.side == Side::Buy;
     const auto collect = [&](const auto& levels) {
         for (const auto& [price, queue] : levels) {
-            if (limit && (side == Side::Buy ? price > *limit : price < *limit)) {
+            if (priced && (buying ? price > order.price_ticks : price < order.price_ticks)) {
                 break;
             }
             for (const auto& maker : queue) {
                 if (remaining == 0) {
                     return;
                 }
+                if (order.trader_id && order.trader_id == maker.trader_id) {
+                    result.cancelled_makers.push_back(maker);
+                    continue;
+                }
                 const auto quantity = std::min(remaining, maker.quantity);
-                result.trades.push_back({maker.id, id, price, quantity});
+                result.trades.push_back({maker.id, order.id, price, quantity});
                 remaining -= quantity;
             }
         }
     };
 
-    if (side == Side::Buy) {
+    if (buying) {
         collect(asks_);
     } else {
         collect(std::views::reverse(bids_));
     }
 
-    if (limit && remaining > 0) {
-        if (!add({id, side, *limit, remaining})) {
-            return std::nullopt;
+    if (type == OrderType::FOK && remaining > 0) {
+        return RejectReason::InsufficientLiquidity;
+    }
+
+    // Allocate any resting remainder before committing changes to existing orders.
+    if (type == OrderType::Limit && remaining > 0) {
+        auto resting = order;
+        resting.quantity = remaining;
+        if (!add(resting)) {
+            return RejectReason::DuplicateId;
         }
         result.resting_quantity = remaining;
     } else {
         result.cancelled_quantity = remaining;
     }
 
+    for (const auto& maker : result.cancelled_makers) {
+        (void)cancel(maker.id);
+    }
     for (const auto& trade : result.trades) {
         auto& maker = *by_id_.at(trade.maker_id).order;
         maker.quantity -= trade.quantity;
         if (maker.quantity == 0) {
             (void)cancel(trade.maker_id);
         }
+    }
+    if (!result.trades.empty()) {
+        last_trade_price_ = result.trades.back().price_ticks;
     }
     return result;
 }

@@ -15,7 +15,9 @@ if(BUILD_TESTING)
     foreach(case IN ITEMS
             add cancel duplicate-id unknown-id
             full-fill partial-fill price-improvement fifo
-            empty-market market-walk duplicate-submit)
+            empty-market market-walk duplicate-submit
+            ioc-partial fok-fill fok-atomic
+            price-collar collar-extremes max-quantity self-trade)
         add_test(NAME order_book.${case} COMMAND order_book_tests ${case})
     endforeach()
 endif()

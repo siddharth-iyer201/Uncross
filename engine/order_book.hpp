@@ -7,15 +7,48 @@
 #include <map>
 #include <optional>
 #include <unordered_map>
+#include <utility>
+#include <variant>
 #include <vector>
 
 namespace uncross {
+
+struct RiskLimits {
+    std::optional<Quantity> max_quantity{};
+    std::optional<std::uint64_t> price_collar_ticks{};
+};
+
+enum class RejectReason {
+    DuplicateId,
+    MaxQuantityExceeded,
+    PriceCollarExceeded,
+    InsufficientLiquidity,
+};
 
 struct MatchResult {
     // Contiguous fills preserve execution order at the cost of storage per trade.
     std::vector<Trade> trades;
     Quantity resting_quantity{};
     Quantity cancelled_quantity{};
+    // Keep the remaining quantity of each self-trade cancellation separate from the taker's.
+    std::vector<Order> cancelled_makers;
+};
+
+class SubmitResult {
+public:
+    SubmitResult(MatchResult match) : outcome_(std::move(match)) {}
+    SubmitResult(RejectReason reason) : outcome_(reason) {}
+
+    [[nodiscard]] explicit operator bool() const noexcept {
+        return std::holds_alternative<MatchResult>(outcome_);
+    }
+    [[nodiscard]] const MatchResult& value() const { return std::get<MatchResult>(outcome_); }
+    [[nodiscard]] const MatchResult* operator->() const { return &value(); }
+    [[nodiscard]] RejectReason error() const { return std::get<RejectReason>(outcome_); }
+
+private:
+    // A tagged result prevents rejected orders from exposing provisional trades.
+    std::variant<MatchResult, RejectReason> outcome_;
 };
 
 class OrderBook {
@@ -26,32 +59,39 @@ public:
     using PriceLevels = std::map<PriceTicks, OrderQueue>;
 
     OrderBook() = default;
+    explicit OrderBook(RiskLimits limits) : limits_(limits) {}
     // Copying the index would leave its iterators pointing into the original book.
     OrderBook(const OrderBook&) = delete;
     OrderBook& operator=(const OrderBook&) = delete;
 
-    // Submit against the opposite side. A duplicate resting ID returns nullopt.
-    [[nodiscard]] std::optional<MatchResult> submit_limit(const Order& order);
-    [[nodiscard]] std::optional<MatchResult> submit_market(OrderId id, Side side, Quantity quantity);
+    [[nodiscard]] SubmitResult submit_limit(const Order& order);
+    [[nodiscard]] SubmitResult submit_market(OrderId id, Side side, Quantity quantity,
+                                            std::optional<TraderId> trader_id = std::nullopt);
+    [[nodiscard]] SubmitResult submit_ioc(const Order& order);
+    [[nodiscard]] SubmitResult submit_fok(const Order& order);
 
-    // Raw book operations: add rests without matching. Both return false on an ID error.
+    // Raw book operations: add bypasses risk and matching. Both return false on an ID error.
     [[nodiscard]] bool add(const Order& order);
     [[nodiscard]] bool cancel(OrderId id);
 
     [[nodiscard]] std::size_t size() const noexcept { return by_id_.size(); }
+    [[nodiscard]] std::optional<PriceTicks> last_trade_price() const noexcept {
+        return last_trade_price_;
+    }
     // Both maps are ascending: the highest bid is last and the lowest ask is first.
     [[nodiscard]] const PriceLevels& bids() const noexcept { return bids_; }
     [[nodiscard]] const PriceLevels& asks() const noexcept { return asks_; }
 
 private:
-    std::optional<MatchResult> match(OrderId id, Side side, Quantity remaining,
-                                     std::optional<PriceTicks> limit);
+    SubmitResult match(const Order& order, OrderType type);
 
     struct Location {
         PriceLevels::iterator level;
         OrderQueue::iterator order;
     };
 
+    RiskLimits limits_;
+    std::optional<PriceTicks> last_trade_price_;
     PriceLevels bids_;
     PriceLevels asks_;
     // One extra entry per order buys average O(1) cancellation, even for the last at a price.
