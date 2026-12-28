@@ -19,6 +19,7 @@ const char* reason(RejectReason error) {
         case RejectReason::MaxQuantityExceeded: return "MaxQuantityExceeded";
         case RejectReason::PriceCollarExceeded: return "PriceCollarExceeded";
         case RejectReason::InsufficientLiquidity: return "InsufficientLiquidity";
+        case RejectReason::AuctionLimitOnly: return "AuctionLimitOnly";
     }
     throw std::logic_error("unhandled rejection");
 }
@@ -30,7 +31,31 @@ void print_order(const Order& order) {
     else std::cout << '-';
 }
 
+void print_executions(const auto& result) {
+    for (const auto& trade : result.trades) {
+        std::cout << " T " << trade.maker_id << ' ' << trade.taker_id << ' '
+                  << trade.price_ticks << ' ' << trade.quantity;
+    }
+    for (const auto& maker : result.cancelled_makers) {
+        std::cout << " X";
+        print_order(maker);
+    }
+}
+
 void apply_entry(OrderBook& book, const JournalEntry& entry) {
+    if (std::holds_alternative<BeginAuction>(entry)) {
+        book.begin_auction();
+        std::cout << 'B';
+        return;
+    }
+    if (const auto* uncross = std::get_if<Uncross>(&entry)) {
+        const auto result = book.uncross(uncross->reference);
+        std::cout << "U ";
+        if (result.clearing_price) std::cout << *result.clearing_price;
+        else std::cout << '-';
+        print_executions(result);
+        return;
+    }
     if (const auto* cancel = std::get_if<Cancel>(&entry)) {
         std::cout << "C " << book.cancel(cancel->id);
         return;
@@ -41,14 +66,7 @@ void apply_entry(OrderBook& book, const JournalEntry& entry) {
         return;
     }
     std::cout << "A " << result->resting_quantity << ' ' << result->cancelled_quantity;
-    for (const auto& trade : result->trades) {
-        std::cout << " T " << trade.maker_id << ' ' << trade.taker_id << ' '
-                  << trade.price_ticks << ' ' << trade.quantity;
-    }
-    for (const auto& maker : result->cancelled_makers) {
-        std::cout << " X";
-        print_order(maker);
-    }
+    print_executions(result.value());
 }
 
 void print_snapshot(const OrderBook& book) {

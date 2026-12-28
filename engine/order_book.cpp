@@ -4,15 +4,12 @@
 #include <ranges>
 
 namespace uncross {
-namespace {
 
-std::uint64_t tick_distance(PriceTicks a, PriceTicks b) {
+std::uint64_t OrderBook::tick_distance(PriceTicks a, PriceTicks b) {
     // Subtract unsigned values so even INT64_MAX - INT64_MIN fits.
     const auto [low, high] = std::minmax(a, b);
     return static_cast<std::uint64_t>(high) - static_cast<std::uint64_t>(low);
 }
-
-}  // namespace
 
 SubmitResult OrderBook::submit_limit(const Order& order) {
     return match(order, OrderType::Limit);
@@ -32,6 +29,9 @@ SubmitResult OrderBook::submit_fok(const Order& order) {
 }
 
 SubmitResult OrderBook::match(const Order& order, OrderType type) {
+    if (preopen_ && type != OrderType::Limit) {
+        return RejectReason::AuctionLimitOnly;
+    }
     if (by_id_.contains(order.id)) {
         return RejectReason::DuplicateId;
     }
@@ -68,10 +68,13 @@ SubmitResult OrderBook::match(const Order& order, OrderType type) {
         }
     };
 
-    if (buying) {
-        collect(asks_);
-    } else {
-        collect(std::views::reverse(bids_));
+    // Pre-open limits use the same risk checks and FIFO insertion, but never match here.
+    if (!preopen_) {
+        if (buying) {
+            collect(asks_);
+        } else {
+            collect(std::views::reverse(bids_));
+        }
     }
 
     if (type == OrderType::FOK && remaining > 0) {
@@ -117,7 +120,7 @@ bool OrderBook::add(const Order& order) {
     try {
         level = levels.try_emplace(order.price_ticks).first;
         auto& queue = level->second;
-        entry->second = {level, queue.insert(queue.end(), order)};
+        entry->second = {level, queue.insert(queue.end(), order), next_arrival_++};
     } catch (...) {
         // Roll back the ID and any new level if allocation failed.
         if (level != levels.end() && level->second.empty()) {
@@ -135,7 +138,8 @@ bool OrderBook::cancel(OrderId id) {
         return false;
     }
 
-    const auto [level, order] = entry->second;
+    const auto level = entry->second.level;
+    const auto order = entry->second.order;
     auto& levels = order->side == Side::Buy ? bids_ : asks_;
     auto& queue = level->second;
     queue.erase(order);

@@ -59,6 +59,10 @@ SubmitResult Submission::apply(OrderBook& book) const {
 }
 
 std::string encode_entry(const JournalEntry& entry) {
+    if (std::holds_alternative<BeginAuction>(entry)) return "B";
+    if (const auto* uncross = std::get_if<Uncross>(&entry)) {
+        return uncross->reference ? "U " + std::to_string(*uncross->reference) : "U -";
+    }
     if (const auto* cancel = std::get_if<Cancel>(&entry)) {
         return "C " + std::to_string(cancel->id);
     }
@@ -76,7 +80,12 @@ std::string encode_entry(const JournalEntry& entry) {
 }
 
 JournalEntry decode_entry(std::string_view record) {
+    if (record == "B") return BeginAuction{};
     const auto kind = take_field(record);
+    if (kind == "U") {
+        if (record == "-") return Uncross{std::nullopt};
+        return Uncross{number<PriceTicks>(record)};
+    }
     if (kind == "C") {
         return Cancel{number<OrderId>(record)};
     }

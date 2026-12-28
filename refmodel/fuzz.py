@@ -28,7 +28,11 @@ def fields(order: Order) -> str:
 def outcome(result: Result) -> str:
     if result.rejection:
         return f"R {result.rejection}"
-    text = f"A {result.resting_quantity} {result.cancelled_quantity}"
+    return f"A {result.resting_quantity} {result.cancelled_quantity}" + executions(result)
+
+
+def executions(result: Result) -> str:
+    text = ""
     for t in result.trades:
         text += f" T {t.maker_id} {t.taker_id} {t.price_ticks} {t.quantity}"
     for maker in result.cancelled_makers:

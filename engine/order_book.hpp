@@ -23,6 +23,13 @@ enum class RejectReason {
     MaxQuantityExceeded,
     PriceCollarExceeded,
     InsufficientLiquidity,
+    AuctionLimitOnly,
+};
+
+struct AuctionResult {
+    std::optional<PriceTicks> clearing_price;
+    std::vector<Trade> trades;
+    std::vector<Order> cancelled_makers;
 };
 
 struct MatchResult {
@@ -63,6 +70,7 @@ public:
         PriceLevels bids;
         PriceLevels asks;
         std::optional<PriceTicks> last_trade_price;
+        bool preopen{};
 
         bool operator==(const Snapshot&) const = default;
     };
@@ -75,6 +83,10 @@ public:
     OrderBook(const OrderBook&) = delete;
     OrderBook& operator=(const OrderBook&) = delete;
 
+    void begin_auction();
+    [[nodiscard]] bool in_preopen() const noexcept { return preopen_; }
+    [[nodiscard]] AuctionResult uncross(std::optional<PriceTicks> reference = std::nullopt);
+
     [[nodiscard]] SubmitResult submit_limit(const Order& order);
     [[nodiscard]] SubmitResult submit_market(OrderId id, Side side, Quantity quantity,
                                             std::optional<TraderId> trader_id = std::nullopt);
@@ -86,7 +98,7 @@ public:
     [[nodiscard]] bool cancel(OrderId id);
 
     [[nodiscard]] std::size_t size() const noexcept { return by_id_.size(); }
-    [[nodiscard]] Snapshot snapshot() const { return {bids_, asks_, last_trade_price_}; }
+    [[nodiscard]] Snapshot snapshot() const { return {bids_, asks_, last_trade_price_, preopen_}; }
     [[nodiscard]] std::optional<PriceTicks> last_trade_price() const noexcept {
         return last_trade_price_;
     }
@@ -95,15 +107,20 @@ public:
     [[nodiscard]] const PriceLevels& asks() const noexcept { return asks_; }
 
 private:
+    static std::uint64_t tick_distance(PriceTicks a, PriceTicks b);
     SubmitResult match(const Order& order, OrderType type);
 
     struct Location {
         PriceLevels::iterator level;
         OrderQueue::iterator order;
+        // FIFO alone cannot identify the older order across opposite sides.
+        std::uint64_t arrival;
     };
 
     RiskLimits limits_;
     std::optional<PriceTicks> last_trade_price_;
+    bool preopen_{};
+    std::uint64_t next_arrival_{};
     PriceLevels bids_;
     PriceLevels asks_;
     // One extra entry per order buys average O(1) cancellation, even for the last at a price.

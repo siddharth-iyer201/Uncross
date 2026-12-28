@@ -87,6 +87,27 @@ void empty(const Path& path) {
     CHECK(replay.trades.empty());
 }
 
+void auction(const Path& path) {
+    {
+        JournaledOrderBook live(path);
+        live.begin_auction();
+        CHECK(live.submit_limit({9, Side::Sell, 95, 6}));
+        CHECK(live.submit_limit({2, Side::Buy, 105, 4}));
+        CHECK(!live.submit_market(3, Side::Sell, 1));
+    }
+    JournaledOrderBook reopened(path);
+    CHECK(reopened.book().in_preopen() && reopened.book().size() == 2);
+    CHECK(reopened.uncross().clearing_price == 95);
+    reopened.begin_auction();
+    CHECK(reopened.submit_limit({3, Side::Buy, 105, 2}));
+    CHECK(reopened.uncross(101).clearing_price == 101);
+    reopened.begin_auction();
+    CHECK(!reopened.uncross().clearing_price);
+    const auto replay = replay_journal(path);
+    CHECK(replay.book.snapshot() == reopened.book().snapshot());
+    CHECK(replay.trades == std::vector<Trade>{{9, 2, 95, 4}, {9, 3, 101, 2}});
+}
+
 void restart_write(const Path& path) {
     JournaledOrderBook live(path);
     CHECK(live.submit_limit({std::numeric_limits<OrderId>::max(), Side::Buy,
@@ -142,6 +163,7 @@ int main(int argc, char** argv) {
     try {
         if (name == "mixed") fresh("uncross-test-mixed.log", mixed);
         else if (name == "empty") fresh("uncross-test-empty.log", empty);
+        else if (name == "auction") fresh("uncross-test-auction.log", auction);
         else if (name == "invalid") fresh("uncross-test-invalid.log", invalid);
         else if (name == "restart_write") fresh(restart_path, restart_write);
         else if (name == "restart_reopen") restart_reopen(restart_path);

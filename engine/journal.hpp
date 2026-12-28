@@ -19,8 +19,14 @@ struct Cancel {
     OrderId id;
 };
 
+struct BeginAuction {};
+
+struct Uncross {
+    std::optional<PriceTicks> reference;
+};
+
 // Keep only the original input: a cancel needs an ID, not a fabricated order.
-using JournalEntry = std::variant<Submission, Cancel>;
+using JournalEntry = std::variant<Submission, Cancel, BeginAuction, Uncross>;
 
 // One ASCII record without the newline delimiter. No file I/O in the engine.
 [[nodiscard]] std::string encode_entry(const JournalEntry& entry);

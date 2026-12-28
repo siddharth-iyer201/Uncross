@@ -21,6 +21,9 @@ class JournaledOrderBook {
 public:
     explicit JournaledOrderBook(const std::filesystem::path& path, RiskLimits limits = {});
 
+    void begin_auction();
+    [[nodiscard]] AuctionResult uncross(std::optional<PriceTicks> reference = std::nullopt);
+
     [[nodiscard]] SubmitResult submit_limit(const Order& order);
     [[nodiscard]] SubmitResult submit_market(OrderId id, Side side, Quantity quantity,
                                             std::optional<TraderId> trader_id = std::nullopt);

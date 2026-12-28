@@ -3,7 +3,7 @@ project(Uncross LANGUAGES CXX)
 
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-add_library(uncross_engine engine/order_book.cpp engine/journal.cpp)
+add_library(uncross_engine engine/order_book.cpp engine/auction.cpp engine/journal.cpp)
 target_include_directories(uncross_engine PUBLIC engine)
 target_compile_features(uncross_engine PUBLIC cxx_std_20)
 
@@ -28,9 +28,15 @@ if(BUILD_TESTING)
         add_test(NAME order_book.${case} COMMAND order_book_tests ${case})
     endforeach()
 
+    add_executable(auction_tests tests/auction_tests.cpp)
+    target_link_libraries(auction_tests PRIVATE uncross_engine)
+    foreach(case IN ITEMS volume imbalance reference priority no-cross prevention risk extremes)
+        add_test(NAME auction.${case} COMMAND auction_tests ${case})
+    endforeach()
+
     add_executable(journal_tests tests/journal_tests.cpp)
     target_link_libraries(journal_tests PRIVATE uncross_journal)
-    foreach(case IN ITEMS mixed empty invalid restart_write restart_reopen)
+    foreach(case IN ITEMS mixed empty auction invalid restart_write restart_reopen)
         add_test(NAME journal.${case} COMMAND journal_tests ${case})
     endforeach()
 
@@ -44,6 +50,8 @@ if(BUILD_TESTING)
     add_test(NAME refmodel.unit COMMAND ${Python3_EXECUTABLE} -B -m unittest refmodel.test_model)
     add_test(NAME refmodel.fuzz COMMAND ${Python3_EXECUTABLE} -B -m refmodel.fuzz
              --engine $<TARGET_FILE:fuzz_driver>)
-    set_tests_properties(refmodel.unit refmodel.fuzz PROPERTIES
+    add_test(NAME auction.fuzz COMMAND ${Python3_EXECUTABLE} -B -m refmodel.auction_fuzz
+             --engine $<TARGET_FILE:fuzz_driver>)
+    set_tests_properties(refmodel.unit refmodel.fuzz auction.fuzz PROPERTIES
                          WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
 endif()

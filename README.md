@@ -3,7 +3,7 @@ Simulated stock exchange with a C++20 matching engine and an independent Python 
 
 ## Status
 
-Built: price-time priority order book with add/cancel, limit and market matching, IOC/FOK with atomic FOK rejection, price-collar and max-quantity risk checks, self-trade prevention (cancel resting), append-only order journal, deterministic replay, differential fuzz testing, and an opt-in benchmark harness.
+Built: price-time priority order book with add/cancel, limit and market matching, IOC/FOK with atomic FOK rejection, price-collar and max-quantity risk checks, self-trade prevention (cancel resting), append-only order journal, deterministic replay, differential fuzz testing, an opt-in benchmark harness, and a single-price opening auction.
 
 **Fuzz result:** Zero divergences across 1,000,000 order submissions plus 199,855
 cancel requests, seeds 0–99 inclusive. Both implementations agreed on 394,249 trades,
@@ -11,10 +11,52 @@ cancel requests, seeds 0–99 inclusive. Both implementations agreed on 394,249 
 11.049 seconds (Python 3.14.0, Release build). This measures the entire test harness,
 not engine throughput or matching latency.
 
-Planned, in SPEC.md order: opening auction, market-maker bots, live dashboard.
+Planned: WebSocket server, market-maker bots, live dashboard.
+
+## Opening auction
+Call `begin_auction()` on `OrderBook` or `JournaledOrderBook`. Existing resting
+orders participate. During pre-open, `submit_limit` queues orders without matching,
+`cancel` remains available, and market/IOC/FOK submissions return `AuctionLimitOnly`.
+Duplicate IDs, maximum quantity, and the collar against the last executed trade
+are checked on entry as in continuous trading. A supplied auction reference does
+not activate or shift the risk collar.
+
+`uncross(reference)` opens continuous trading. Bids take highest price first,
+asks lowest price first, and each level is FIFO. The earlier arrival across the
+two sides is the maker, regardless of order ID. If the next crossing pair has the
+same explicit trader ID, cancel the older order's remaining quantity and continue.
+Only that remainder is excluded from price discovery; earlier fills still count.
+Missing trader IDs never trigger prevention.
+
+Every integer tick is eligible, including ticks between quoted prices. The engine
+sweeps price levels and gaps where demand and supply are constant. The Session 7
+tie-break order supersedes the earlier ordering in `SPEC.md`:
+
+1. Maximize `min(buy quantity at or above the tick, sell quantity at or below it)`.
+2. Minimize the absolute difference between those quantities.
+3. Minimize distance to the supplied reference, or the last trade if omitted.
+4. Choose the lower tick if still tied or no reference exists.
+
+All trades execute at that one price, which becomes the last trade. With no
+executable volume, `clearing_price` is empty and the last trade is unchanged.
+Surviving orders keep their original limits and FIFO positions, including partial
+fills. The journal records both phase transitions and any supplied reference,
+so reopening during pre-open does not trigger continuous matching.
+
+The Python check enumerates every tick on small books and compares the clearing
+price, ordered trades, self-trade cancellations, and remaining queues. **50,000
+auctions, seeds 0–49, zero divergences.** CTest runs a smaller 1,000-book check.
+To reproduce the larger run:
+
+```sh
+cmake -S . -B build-auction -DCMAKE_BUILD_TYPE=Release
+cmake --build build-auction --target fuzz_driver --parallel
+python3 -B -m refmodel.auction_fuzz --engine build-auction/fuzz_driver --seeds 50 --books 1000
+```
 
 ## Engine benchmarks
-These are single-threaded, in-memory measurements, not end-to-end exchange latency.
+These Session 6 measurements predate the auction arrival index. They cover
+single-threaded in-memory matching, not end-to-end exchange latency.
 Inputs are pre-generated. There is no journal, file I/O, or network in the measured
 path. The latency case is deliberately narrow: a warm book, one maker per fill.
 The M4's 24 MHz timebase advances about 41.67 ns per tick, so the measured

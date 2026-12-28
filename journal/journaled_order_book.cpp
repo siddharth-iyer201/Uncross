@@ -21,6 +21,19 @@ void restore(const std::filesystem::path& path, OrderBook& book, std::vector<Tra
                 throw std::invalid_argument("incomplete record");
             }
             const auto entry = decode_entry(line);
+            if (std::holds_alternative<BeginAuction>(entry)) {
+                if (book.in_preopen()) throw std::invalid_argument("auction already open");
+                book.begin_auction();
+                continue;
+            }
+            if (const auto* uncross = std::get_if<Uncross>(&entry)) {
+                if (!book.in_preopen()) throw std::invalid_argument("no open auction");
+                const auto result = book.uncross(uncross->reference);
+                if (trades) {
+                    trades->insert(trades->end(), result.trades.begin(), result.trades.end());
+                }
+                continue;
+            }
             if (const auto* cancel = std::get_if<Cancel>(&entry)) {
                 if (!book.cancel(cancel->id)) {
                     throw std::invalid_argument("cancel of unknown order");
@@ -68,6 +81,21 @@ void JournaledOrderBook::ensure_healthy() const {
 const OrderBook& JournaledOrderBook::book() const {
     ensure_healthy();
     return book_;
+}
+
+void JournaledOrderBook::begin_auction() {
+    ensure_healthy();
+    const auto record = encode_entry(BeginAuction{}) + '\n';
+    book_.begin_auction();
+    output_ << record << std::flush;
+}
+
+AuctionResult JournaledOrderBook::uncross(std::optional<PriceTicks> reference) {
+    ensure_healthy();
+    const auto record = encode_entry(Uncross{reference}) + '\n';
+    auto result = book_.uncross(reference);
+    output_ << record << std::flush;
+    return result;
 }
 
 SubmitResult JournaledOrderBook::submit(const Submission& submission) {
