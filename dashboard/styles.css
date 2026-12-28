@@ -1,0 +1,277 @@
+:root {
+  --bg: #0b0f14;
+  --panel: #121820;
+  --border: #243040;
+  --text: #c8d0dc;
+  --muted: #6b7a8f;
+  --bid: #3dd68c;
+  --ask: #ff6b81;
+  --warn: #f5c842;
+  --accent: #5eb8ff;
+  --mono: "IBM Plex Mono", "SF Mono", Menlo, Consolas, monospace;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: var(--bg);
+  color: var(--text);
+  font: 12px/1.35 var(--mono);
+}
+
+body {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+
+header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 20px;
+  align-items: center;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--border);
+  background: var(--panel);
+}
+
+header h1 {
+  margin: 0;
+  font-size: 13px;
+  letter-spacing: 0.12em;
+  color: var(--accent);
+}
+
+.stat {
+  display: flex;
+  gap: 6px;
+}
+
+.stat .label {
+  color: var(--muted);
+}
+
+.stat .value {
+  font-weight: 600;
+}
+
+.stat.warn .value {
+  color: var(--warn);
+}
+
+.stat.ok .value {
+  color: var(--bid);
+}
+
+.stat.bad .value {
+  color: var(--ask);
+}
+
+main {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 1fr 1.2fr 280px;
+  grid-template-rows: 1fr auto;
+  gap: 1px;
+  background: var(--border);
+  min-height: 0;
+}
+
+.panel {
+  background: var(--bg);
+  padding: 8px 10px;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.panel h2 {
+  margin: 0 0 6px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+  text-transform: uppercase;
+}
+
+.depth {
+  flex: 1;
+  overflow: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.depth table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.depth th {
+  text-align: right;
+  color: var(--muted);
+  font-weight: 500;
+  padding: 2px 4px;
+}
+
+.depth td {
+  text-align: right;
+  padding: 1px 4px;
+}
+
+.depth .ask {
+  color: var(--ask);
+}
+
+.depth .bid {
+  color: var(--bid);
+}
+
+.depth .sep td {
+  text-align: center;
+  color: var(--muted);
+  padding: 6px 0;
+  border-top: 1px dashed var(--border);
+  border-bottom: 1px dashed var(--border);
+}
+
+.tape {
+  flex: 1;
+  overflow: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.tape table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.tape th {
+  text-align: left;
+  color: var(--muted);
+  font-weight: 500;
+  position: sticky;
+  top: 0;
+  background: var(--bg);
+}
+
+.tape td {
+  padding: 1px 6px 1px 0;
+}
+
+.tape .buy {
+  color: var(--bid);
+}
+
+.tape .sell {
+  color: var(--ask);
+}
+
+.order-panel {
+  grid-row: span 2;
+}
+
+form {
+  display: grid;
+  gap: 6px;
+}
+
+form label {
+  display: grid;
+  grid-template-columns: 72px 1fr;
+  align-items: center;
+  gap: 6px;
+}
+
+form input,
+form select {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font: inherit;
+  padding: 4px 6px;
+}
+
+form button {
+  margin-top: 4px;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  color: var(--accent);
+  font: inherit;
+  padding: 6px;
+  cursor: pointer;
+}
+
+form button:hover {
+  border-color: var(--accent);
+}
+
+form button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.metrics {
+  margin-top: 12px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+  display: grid;
+  gap: 4px;
+}
+
+.log {
+  grid-column: 1 / span 2;
+  max-height: 120px;
+  overflow: auto;
+  border-top: 1px solid var(--border);
+}
+
+.log pre {
+  margin: 0;
+  padding: 6px 10px;
+  white-space: pre-wrap;
+  color: var(--muted);
+}
+
+.log .reject {
+  color: var(--ask);
+}
+
+.log .ack {
+  color: var(--bid);
+}
+
+footer {
+  padding: 4px 10px;
+  border-top: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 11px;
+}
+
+#connect-bar {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  margin-left: auto;
+}
+
+#connect-bar input {
+  width: 220px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font: inherit;
+  padding: 4px 6px;
+}
+
+#connect-bar button {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  color: var(--text);
+  font: inherit;
+  padding: 4px 8px;
+  cursor: pointer;
+}

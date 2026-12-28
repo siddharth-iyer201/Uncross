@@ -76,6 +76,8 @@ class Fleet:
         await self.ws.send(json.dumps(message))
         while True:
             event = json.loads(await self.ws.recv())
+            if event["type"] == "stats":
+                continue
             if event["type"] == "update":
                 self.observe(event)
             elif event.get("id") == message["id"] and event.get("action") == message["type"]:

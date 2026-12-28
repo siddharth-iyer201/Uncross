@@ -3,6 +3,7 @@
 import argparse
 import asyncio
 import json
+import time
 from pathlib import Path
 
 from websockets.asyncio.server import serve
@@ -52,11 +53,47 @@ async def read_result(worker):
     return json.loads(line)
 
 
+class Stats:
+    """Gateway-side dispatch latency and throughput; matching stays in the C++ worker."""
+
+    def __init__(self):
+        self.commands_total = 0
+        self._window = 0
+        self._window_start = time.monotonic()
+        self._latencies: list[float] = []
+
+    def record(self, seconds: float) -> None:
+        self.commands_total += 1
+        self._window += 1
+        self._latencies.append(seconds)
+        if len(self._latencies) > 2_000:
+            self._latencies.pop(0)
+
+    def snapshot(self) -> dict:
+        now = time.monotonic()
+        elapsed = now - self._window_start
+        throughput = self._window / elapsed if elapsed > 0 else 0.0
+        self._window = 0
+        self._window_start = now
+        latencies = sorted(self._latencies)
+        p50_us = p99_us = None
+        if latencies:
+            p50_us = round(latencies[len(latencies) // 2] * 1e6)
+            p99_us = round(latencies[int(len(latencies) * 0.99)] * 1e6)
+        return {
+            "commands_total": self.commands_total,
+            "throughput_per_sec": round(throughput, 1),
+            "dispatch_us_p50": p50_us,
+            "dispatch_us_p99": p99_us,
+        }
+
+
 class Gateway:
     def __init__(self, worker, initial):
         self.worker = worker
         self.seq = 0
         self.state = state(initial)
+        self.stats = Stats()
         # One bounded FIFO establishes input order and backpressures producers, not matching.
         self.inbox = asyncio.Queue(maxsize=1024)
         self.clients = {}
@@ -103,13 +140,26 @@ class Gateway:
             writer.cancel()
             await asyncio.gather(writer, return_exceptions=True)
 
+    def broadcast_stats(self) -> None:
+        payload = json.dumps({"type": "stats", **self.stats.snapshot()})
+        for ws in tuple(self.clients):
+            self.offer(ws, payload)
+
+    async def publish_stats(self, interval: float) -> None:
+        while True:
+            await asyncio.sleep(interval)
+            if self.clients:
+                self.broadcast_stats()
+
     async def dispatch(self):
         # Exactly one outstanding command. This loop never awaits a client read or write.
         while True:
             origin, request, line = await self.inbox.get()
+            started = time.monotonic()
             self.worker.stdin.write((line + "\n").encode("ascii"))
             await self.worker.stdin.drain()
             result = await read_result(self.worker)
+            self.stats.record(time.monotonic() - started)
             identity = {"id": request["id"], "action": request["type"]}
             if "reject" in result:
                 self.offer(origin, json.dumps({"type": "reject", **identity, "reason": result["reject"]}))
@@ -142,7 +192,15 @@ async def run(args):
                          compression=None, close_timeout=1) as listener:
             port = listener.sockets[0].getsockname()[1]
             print(f"ws://{args.host}:{port}", flush=True)
-            await gateway.dispatch()
+            stats_task = None
+            if args.stats_interval > 0:
+                stats_task = asyncio.create_task(gateway.publish_stats(args.stats_interval))
+            try:
+                await gateway.dispatch()
+            finally:
+                if stats_task is not None:
+                    stats_task.cancel()
+                    await asyncio.gather(stats_task, return_exceptions=True)
     finally:
         worker.stdin.close()
         await worker.wait()
@@ -157,6 +215,8 @@ def main():
     parser.add_argument("--max-quantity", type=int, default=1000)
     parser.add_argument("--collar-ticks", type=int, default=100)
     parser.add_argument("--depth", type=int, default=10)
+    parser.add_argument("--stats-interval", type=float, default=1.0,
+                        help="seconds between stats broadcasts (0 disables)")
     args = parser.parse_args()
     if not (1 <= args.max_quantity <= 10_000 and 0 <= args.collar_ticks <= MAX_INT
             and 1 <= args.depth <= 100 and 0 <= args.port <= 65535):

@@ -15,7 +15,10 @@ from .bots import Fleet, TICK_MS
 
 
 async def receive(ws):
-    return json.loads(await ws.recv())
+    while True:
+        message = json.loads(await ws.recv())
+        if message.get("type") != "stats":
+            return message
 
 
 class Exchange(unittest.IsolatedAsyncioTestCase):

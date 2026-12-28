@@ -3,7 +3,7 @@ Simulated stock exchange with a C++20 matching engine and an independent Python 
 
 ## Status
 
-Built: price-time priority order book with add/cancel, limit and market matching, IOC/FOK with atomic FOK rejection, price-collar and max-quantity risk checks, self-trade prevention (cancel resting), append-only order journal, deterministic replay, differential fuzz testing, an opt-in benchmark harness, a single-price opening auction, a WebSocket server, two market makers, and a noise trader.
+Built: price-time priority order book with add/cancel, limit and market matching, IOC/FOK with atomic FOK rejection, price-collar and max-quantity risk checks, self-trade prevention (cancel resting), append-only order journal, deterministic replay, differential fuzz testing, an opt-in benchmark harness, a single-price opening auction, a WebSocket server, two market makers, a noise trader, and a live web dashboard.
 
 **Fuzz result:** Zero divergences across 1,000,000 order submissions plus 199,855
 cancel requests, seeds 0–99 inclusive. Both implementations agreed on 394,249 trades,
@@ -11,7 +11,7 @@ cancel requests, seeds 0–99 inclusive. Both implementations agreed on 394,249 
 11.049 seconds (Python 3.14.0, Release build). This measures the entire test harness,
 not engine throughput or matching latency.
 
-Planned: live dashboard.
+Planned: (none for v1).
 
 ## WebSocket server and bots
 From the repository root with Python 3.10+, CMake 3.20+ and a C++20 compiler:
@@ -74,6 +74,29 @@ worker owns the journaled book and matches serially. Each connection has
 its own writer; the matching path never waits for a socket. If a client's
 512-message queue fills, the server closes that connection (1013). Reconnect
 for a fresh snapshot rather than continuing with missing updates.
+
+- About once per second the gateway broadcasts `stats` with
+  `commands_total`, `throughput_per_sec` (accepted commands in the last
+  window), and `dispatch_us_p50` / `dispatch_us_p99` measuring IPC
+  plus matching for one command. This is gateway observability, not the
+  in-engine benchmark harness. Disable with `--stats-interval 0`.
+
+## Dashboard
+Static terminal-style UI in `dashboard/`. It uses the same WebSocket feed
+as the bots: depth ladder, trade tape, spread and last price, gateway
+stats, and an order entry panel for limit/market/IOC/FOK and cancel with
+rejection reasons in the log. It flags sequence gaps and offers a resync
+button that reconnects for a fresh `snapshot`. No build step.
+
+```sh
+# terminals 1–2: gateway and bots (see above)
+python -m dashboard.serve
+# browser: http://127.0.0.1:8080/?ws=ws://127.0.0.1:8765
+```
+
+Change the WebSocket URL in the header or pass `?ws=` on the query string.
+Order IDs are chosen client-side; use IDs above the bot ranges if you
+want resting quotes to persist across refreshes.
 
 ## Opening auction
 Call `begin_auction()` on `OrderBook` or `JournaledOrderBook`. Existing resting

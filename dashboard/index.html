@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Uncross</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header>
+      <h1>UNCROSS</h1>
+      <div class="stat" id="conn-stat">
+        <span class="label">feed</span>
+        <span class="value" id="conn">OFFLINE</span>
+      </div>
+      <div class="stat">
+        <span class="label">seq</span>
+        <span class="value" id="seq">—</span>
+      </div>
+      <div class="stat ok">
+        <span class="label">stream</span>
+        <span class="value" id="gap">SYNC</span>
+      </div>
+      <div class="stat">
+        <span class="label">last</span>
+        <span class="value" id="last">—</span>
+      </div>
+      <div class="stat">
+        <span class="label">spread</span>
+        <span class="value" id="spread">—</span>
+      </div>
+      <div class="stat">
+        <span class="label">bid</span>
+        <span class="value bid" id="bid">—</span>
+      </div>
+      <div class="stat">
+        <span class="label">ask</span>
+        <span class="value ask" id="ask">—</span>
+      </div>
+      <div id="connect-bar">
+        <input id="ws-url" type="text" spellcheck="false" autocomplete="off" />
+        <button type="button" id="connect">connect</button>
+        <button type="button" id="resync">resync</button>
+      </div>
+    </header>
+    <main>
+      <section class="panel">
+        <h2>Depth</h2>
+        <div class="depth">
+          <table id="depth">
+            <thead>
+              <tr>
+                <th>price</th>
+                <th>qty</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </section>
+      <section class="panel">
+        <h2>Tape</h2>
+        <div class="tape">
+          <table id="tape">
+            <thead>
+              <tr>
+                <th>seq</th>
+                <th>px</th>
+                <th>qty</th>
+                <th>ids</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </section>
+      <section class="panel order-panel">
+        <h2>Orders</h2>
+        <form id="order-form">
+          <label>
+            type
+            <select name="order_type">
+              <option value="limit">limit</option>
+              <option value="market">market</option>
+              <option value="ioc">ioc</option>
+              <option value="fok">fok</option>
+              <option value="cancel">cancel</option>
+            </select>
+          </label>
+          <label>
+            side
+            <select name="side">
+              <option value="buy">buy</option>
+              <option value="sell">sell</option>
+            </select>
+          </label>
+          <label id="price-field">
+            price
+            <input name="price_ticks" type="number" value="10000" step="1" />
+          </label>
+          <label>
+            qty
+            <input name="quantity" type="number" value="1" min="1" step="1" />
+          </label>
+          <label>
+            trader
+            <input name="trader_id" type="number" min="0" step="1" placeholder="optional" />
+          </label>
+          <label>
+            cancel id
+            <input name="cancel_id" type="number" min="0" step="1" placeholder="for cancel" />
+          </label>
+          <button type="submit" disabled>submit</button>
+        </form>
+        <div class="metrics">
+          <h2>Gateway stats</h2>
+          <div class="stat">
+            <span class="label">commands</span>
+            <span class="value" id="stats-total">—</span>
+          </div>
+          <div class="stat">
+            <span class="label">throughput</span>
+            <span class="value" id="stats-tps">—</span>
+            <span class="label">/s</span>
+          </div>
+          <div class="stat">
+            <span class="label">dispatch p50</span>
+            <span class="value" id="stats-p50">—</span>
+          </div>
+          <div class="stat">
+            <span class="label">dispatch p99</span>
+            <span class="value" id="stats-p99">—</span>
+          </div>
+        </div>
+      </section>
+      <section class="panel log" id="log" aria-label="event log"></section>
+    </main>
+    <footer>Integer tick prices · no accounts · reconnect on sequence gap</footer>
+    <script src="app.js" defer></script>
+  </body>
+</html>
