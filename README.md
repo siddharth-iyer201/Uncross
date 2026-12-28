@@ -1,13 +1,46 @@
 # Uncross
-Simulated stock exchange with a C++20 matching engine: price-time priority, limit/market/IOC/FOK, risk checks, self-trade prevention. Opening auction, bots, and fuzz verification in progress.
+Simulated stock exchange with a C++20 matching engine and an independent Python reference model.
 
 ## Status
 
-Built: order book with add/cancel, limit and market matching, IOC/FOK with atomic FOK rejection, price-collar and max-quantity risk checks, self-trade prevention (cancel resting), append-only order journal and deterministic replay.
+Built: price-time priority order book with add/cancel, limit and market matching, IOC/FOK with atomic FOK rejection, price-collar and max-quantity risk checks, self-trade prevention (cancel resting), append-only order journal, deterministic replay, and differential fuzz testing.
 
-Planned, in SPEC.md order: Python reference model with fuzz testing, benchmarks, opening auction, market-maker bots, live dashboard.
+**Fuzz result:** Zero divergences across 1,000,000 order submissions plus 199,855
+cancel requests, seeds 0–99 inclusive. Both implementations agreed on 394,249 trades,
+204,980 submission rejections, and 32,986 self-trade cancellations. The full run took
+11.049 seconds (Python 3.14.0, Release build). This measures the entire test harness,
+not engine throughput or matching latency.
 
-Nothing here claims performance numbers yet. Benchmarks land with the harness, and this section gets updated with measured orders/sec and p50/p99 match latency when they do.
+Planned, in SPEC.md order: benchmarks, opening auction, market-maker bots, live dashboard.
+
+## Reference model and fuzz testing
+From the repository root, with CMake 3.20+, a C++20 compiler, and Python 3.10+
+(standard library only), build and run the fast suite:
+
+```sh
+cmake -S . -B build-fuzz -DCMAKE_BUILD_TYPE=Release
+cmake --build build-fuzz --parallel
+ctest --test-dir build-fuzz --output-on-failure --stop-on-failure
+```
+
+CTest includes a small differential run (four seeds, 500 submissions each).
+Run the million-order check separately:
+
+```sh
+python3 -B -m refmodel.fuzz --engine build-fuzz/fuzz_driver --seed 0 --seeds 100 --orders 10000
+```
+
+`--orders` counts submissions per seed, including rejected attempts. Cancels are extra.
+Each seed starts with empty books. The low two bits of the seed independently enable
+the maximum quantity (32) and price collar (5 ticks). The Python book scans a list in
+arrival order and uses a stable price sort. The C++ driver sends the same inputs
+through the existing engine using the journal format.
+
+After every input the harness compares ordered trades, rejection reasons, cancel
+results, residual quantities, self-trade cancellations, and the full FIFO snapshot
+including last trade price. The first mismatch stops the run and prints the seed,
+risk settings, both outputs, and the shortest failing input prefix. To rerun one
+seed, set `--seed` to its number and `--seeds 1`.
 
 ## Order submission
 Use `submit_limit`, `submit_market`, `submit_ioc`, or `submit_fok` for incoming orders.

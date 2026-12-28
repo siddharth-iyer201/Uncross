@@ -34,4 +34,13 @@ if(BUILD_TESTING)
     # CTest launches separate processes, sharing only the journal on disk.
     set_tests_properties(journal.restart_write PROPERTIES FIXTURES_SETUP journal_restart)
     set_tests_properties(journal.restart_reopen PROPERTIES FIXTURES_REQUIRED journal_restart)
+
+    find_package(Python3 3.10 REQUIRED COMPONENTS Interpreter)
+    add_executable(fuzz_driver refmodel/driver.cpp)
+    target_link_libraries(fuzz_driver PRIVATE uncross_engine)
+    add_test(NAME refmodel.unit COMMAND ${Python3_EXECUTABLE} -B -m unittest refmodel.test_model)
+    add_test(NAME refmodel.fuzz COMMAND ${Python3_EXECUTABLE} -B -m refmodel.fuzz
+             --engine $<TARGET_FILE:fuzz_driver>)
+    set_tests_properties(refmodel.unit refmodel.fuzz PROPERTIES
+                         WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
 endif()
