@@ -11,6 +11,9 @@ add_library(uncross_journal journal/journaled_order_book.cpp)
 target_include_directories(uncross_journal PUBLIC journal)
 target_link_libraries(uncross_journal PUBLIC uncross_engine)
 
+add_executable(uncross_matcher server/matcher.cpp)
+target_link_libraries(uncross_matcher PRIVATE uncross_journal)
+
 add_executable(uncross_bench EXCLUDE_FROM_ALL bench/benchmark.cpp)
 target_link_libraries(uncross_bench PRIVATE uncross_engine)
 
@@ -54,4 +57,12 @@ if(BUILD_TESTING)
              --engine $<TARGET_FILE:fuzz_driver>)
     set_tests_properties(refmodel.unit refmodel.fuzz auction.fuzz PROPERTIES
                          WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
+
+    foreach(case IN ITEMS roundtrip sequence bots)
+        add_test(NAME server.${case}
+                 COMMAND ${CMAKE_COMMAND} -E env "UNCROSS_MATCHER=$<TARGET_FILE:uncross_matcher>"
+                         ${Python3_EXECUTABLE} -B -m unittest server.test_server.Exchange.test_${case})
+        set_tests_properties(server.${case} PROPERTIES
+            WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}" TIMEOUT 45)
+    endforeach()
 endif()

@@ -3,7 +3,7 @@ Simulated stock exchange with a C++20 matching engine and an independent Python 
 
 ## Status
 
-Built: price-time priority order book with add/cancel, limit and market matching, IOC/FOK with atomic FOK rejection, price-collar and max-quantity risk checks, self-trade prevention (cancel resting), append-only order journal, deterministic replay, differential fuzz testing, an opt-in benchmark harness, and a single-price opening auction.
+Built: price-time priority order book with add/cancel, limit and market matching, IOC/FOK with atomic FOK rejection, price-collar and max-quantity risk checks, self-trade prevention (cancel resting), append-only order journal, deterministic replay, differential fuzz testing, an opt-in benchmark harness, a single-price opening auction, a WebSocket server, two market makers, and a noise trader.
 
 **Fuzz result:** Zero divergences across 1,000,000 order submissions plus 199,855
 cancel requests, seeds 0–99 inclusive. Both implementations agreed on 394,249 trades,
@@ -11,7 +11,69 @@ cancel requests, seeds 0–99 inclusive. Both implementations agreed on 394,249 
 11.049 seconds (Python 3.14.0, Release build). This measures the entire test harness,
 not engine throughput or matching latency.
 
-Planned: WebSocket server, market-maker bots, live dashboard.
+Planned: live dashboard.
+
+## WebSocket server and bots
+From the repository root with Python 3.10+, CMake 3.20+ and a C++20 compiler:
+
+```sh
+python3 -m venv build-server/venv
+source build-server/venv/bin/activate
+python -m pip install -r server/requirements.txt
+cmake -S . -B build-server -DCMAKE_BUILD_TYPE=Release -DPython3_EXECUTABLE="$VIRTUAL_ENV/bin/python"
+cmake --build build-server --parallel
+ctest --test-dir build-server --output-on-failure
+python -m server.gateway --engine build-server/uncross_matcher
+```
+
+In a second terminal, also from the repository root:
+
+```sh
+build-server/venv/bin/python -m server.bots --url ws://127.0.0.1:8765
+```
+
+The bots use the same WebSocket API and risk checks as any client. Every 250 ms
+of simulated time, makers 101 and 102 refresh their quotes in turn around a
+drifting mid. They start with half-spreads of 2 and 4 ticks, widen and skew
+quotes as inventory grows, and cap exposure at 96 and 180 units respectively.
+Trader 103 sends random market and limit orders. The mid starts at the last
+trade or `--mid 10000`. Use `--seed 42 --ticks 240` for a bounded run.
+Stop the bots first with Ctrl+C so they can withdraw their remaining orders.
+
+The server defaults to loopback, continuous trading, `--max-quantity 1000`,
+`--collar-ticks 100`, and `--depth 10` levels per side. It restores
+`--journal uncross-server.log` on restart; use the same risk settings and one
+writer per journal. Choose a new journal path for an empty book. This local
+simulator has no authentication: live order IDs are global and any client
+can cancel by ID. Disconnecting does not cancel orders.
+
+### Wire format
+Send one JSON object per WebSocket message. `ioc` and `fok` take the same
+fields as `limit`. Use positive integer quantities, signed integer ticks and
+nonnegative integer IDs, all within the JavaScript safe integer range.
+`trader_id` is optional.
+
+```json
+{"type":"limit","id":1,"side":"buy","price_ticks":10000,"quantity":5,"trader_id":7}
+{"type":"market","id":2,"side":"sell","quantity":3}
+{"type":"cancel","id":1}
+```
+
+- On connection, `snapshot` gives the current `seq`, `last_trade_price`,
+  `depth.bids` and `depth.asks` (best-first `[price_ticks, total_quantity]`
+  pairs), and `top.bid` and `top.ask` (the best pair or `null`).
+- Each accepted command advances `seq` once and broadcasts one `update` with
+  that state, `id`, `action`, ordered `trades` (`maker_id`, `taker_id`,
+  `price_ticks`, `quantity`) and any self-trade `cancelled_makers` IDs.
+  The sender then receives an `ack` with the same sequence, `resting_quantity`
+  and `cancelled_quantity`. A private `reject` gives a `reason` and does not
+  advance the feed. Sequence numbers restart at zero with the server.
+
+The async gateway queues concurrent requests in a bounded FIFO. One C++
+worker owns the journaled book and matches serially. Each connection has
+its own writer; the matching path never waits for a socket. If a client's
+512-message queue fills, the server closes that connection (1013). Reconnect
+for a fresh snapshot rather than continuing with missing updates.
 
 ## Opening auction
 Call `begin_auction()` on `OrderBook` or `JournaledOrderBook`. Existing resting
@@ -96,8 +158,9 @@ cmake --build build-bench --target uncross_bench --parallel
 ```
 
 ## Reference model and fuzz testing
-From the repository root, with CMake 3.20+, a C++20 compiler, and Python 3.10+
-(standard library only), build and run the fast suite:
+The reference model itself uses only the Python standard library. For the full
+fast suite, including WebSocket tests, use the Python environment from the
+server setup above:
 
 ```sh
 cmake -S . -B build-fuzz -DCMAKE_BUILD_TYPE=Release
