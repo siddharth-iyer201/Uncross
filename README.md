@@ -3,7 +3,7 @@ Simulated stock exchange with a C++20 matching engine and an independent Python 
 
 ## Status
 
-Built: price-time priority order book with add/cancel, limit and market matching, IOC/FOK with atomic FOK rejection, price-collar and max-quantity risk checks, self-trade prevention (cancel resting), append-only order journal, deterministic replay, and differential fuzz testing.
+Built: price-time priority order book with add/cancel, limit and market matching, IOC/FOK with atomic FOK rejection, price-collar and max-quantity risk checks, self-trade prevention (cancel resting), append-only order journal, deterministic replay, differential fuzz testing, and an opt-in benchmark harness.
 
 **Fuzz result:** Zero divergences across 1,000,000 order submissions plus 199,855
 cancel requests, seeds 0–99 inclusive. Both implementations agreed on 394,249 trades,
@@ -11,7 +11,47 @@ cancel requests, seeds 0–99 inclusive. Both implementations agreed on 394,249 
 11.049 seconds (Python 3.14.0, Release build). This measures the entire test harness,
 not engine throughput or matching latency.
 
-Planned, in SPEC.md order: benchmarks, opening auction, market-maker bots, live dashboard.
+Planned, in SPEC.md order: opening auction, market-maker bots, live dashboard.
+
+## Engine benchmarks
+These are single-threaded, in-memory measurements, not end-to-end exchange latency.
+Inputs are pre-generated. There is no journal, file I/O, or network in the measured
+path. The latency case is deliberately narrow: a warm book, one maker per fill.
+The M4's 24 MHz timebase advances about 41.67 ns per tick, so the measured
+percentiles fall into coarse clock bins, not single-nanosecond precision.
+
+Measured on an Apple M4 (arm64, 4 performance + 6 efficiency cores, 16 GiB RAM),
+macOS 27.3.1, Apple Clang 21.0.0 (`clang-2100.5.3.3`), CMake 4.5.1.
+Engine and harness: Release `-O3 -DNDEBUG -std=c++20`. One full warmup excluded,
+then seven runs on fresh books. Each figure is the median of its seven run values.
+
+- **Mixed flow: 9,361,541.69 orders/sec.** Each run took 10,000,000 submissions
+  plus 1,000,000 successful cancels in a median 1.068200125 s. Cancel time is
+  included, but cancels do not count as orders. Seed 42 targets 70% limit and
+  10% each market, IOC, and FOK, with quantities 1–10. The generator adjusts
+  passive versus crossing limits to control depth. Observed: 19,933–20,069
+  resting orders, 8,145,621 trades and zero rejections per run.
+- **Crossing limits: p50 42 ns, p99 83 ns.** Nearest-rank percentiles from
+  200,000 individually timed `submit_limit` calls per run, alternating sides
+  and draining ten 20,000-order books. Each call fully matched five units
+  against one maker. Timing ends upon return, before result destruction.
+  Back-to-back clock reads measured p50 0 ns and p99 42 ns; nothing was
+  subtracted. Timing whole batches separately gave a median mean of 43.19 ns
+  per call, including loop and result cleanup.
+- **Resting memory: 120.99584 bytes/order.** Adding 100,000 orders across
+  1,000 price levels (500 per side) increased macOS allocator-reported live
+  heap by 12,099,584 bytes versus an empty book. This includes FIFO nodes,
+  price levels and the ID index. It is not RSS or `sizeof(Order)`.
+
+Rerun from the repository root. `uncross_bench` is excluded from the default
+build and CTest. It prints each run and the medians. The heap metric uses
+`malloc_zone_statistics` on macOS or `mallinfo2` on glibc 2.33+.
+
+```sh
+cmake -S . -B build-bench -DCMAKE_BUILD_TYPE=Release -DCMAKE_CXX_FLAGS_RELEASE="-O3 -DNDEBUG"
+cmake --build build-bench --target uncross_bench --parallel
+./build-bench/uncross_bench
+```
 
 ## Reference model and fuzz testing
 From the repository root, with CMake 3.20+, a C++20 compiler, and Python 3.10+

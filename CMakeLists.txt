@@ -11,6 +11,9 @@ add_library(uncross_journal journal/journaled_order_book.cpp)
 target_include_directories(uncross_journal PUBLIC journal)
 target_link_libraries(uncross_journal PUBLIC uncross_engine)
 
+add_executable(uncross_bench EXCLUDE_FROM_ALL bench/benchmark.cpp)
+target_link_libraries(uncross_bench PRIVATE uncross_engine)
+
 include(CTest)
 if(BUILD_TESTING)
     add_executable(order_book_tests tests/order_book_tests.cpp)
